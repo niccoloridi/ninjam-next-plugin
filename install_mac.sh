@@ -25,9 +25,26 @@ install_bundle() {
     return 1
   fi
 
+  if [[ "$dest_dir" != /* || ${#dest_dir} -lt 2 ]]; then
+    echo "Refusing to install $label: dest_dir '$dest_dir' is not an absolute path." >&2
+    return 1
+  fi
+
   sudo mkdir -p "$dest_dir"
 
-  local dest="$dest_dir/$(basename "$src")"
+  local bundle_name
+  bundle_name="$(basename "$src")"
+  if [[ "$bundle_name" != *.vst3 && "$bundle_name" != *.component ]]; then
+    echo "Refusing to install $label: unexpected bundle name '$bundle_name'." >&2
+    return 1
+  fi
+
+  local dest="$dest_dir/$bundle_name"
+  # Guard against an empty or suffix-less dest reaching `rm -rf`.
+  if [[ "$dest" != *.vst3 && "$dest" != *.component ]]; then
+    echo "Refusing to remove '$dest': not a plugin bundle path." >&2
+    return 1
+  fi
   sudo rm -rf "$dest"
   sudo cp -r "$src" "$dest"
 
