@@ -82,22 +82,61 @@ void NinjamClientService::setCredentials(const juce::String& host, const juce::S
   state.password = password;
 }
 
+namespace
+{
+  bool containsControlChars(const juce::String& s)
+  {
+    for (auto c : s)
+      if (c < 0x20 || c == 0x7F)
+        return true;
+    return false;
+  }
+
+  juce::String validateCredential(const juce::String& value, const char* name, int maxLen,
+                                  bool allowEmpty, juce::String& errorOut)
+  {
+    const auto trimmed = value.trim();
+    if (trimmed.isEmpty())
+    {
+      if (allowEmpty) return {};
+      errorOut = juce::String(name) + " is required";
+      return {};
+    }
+    if (trimmed.length() > maxLen)
+    {
+      errorOut = juce::String(name) + " exceeds " + juce::String(maxLen) + " characters";
+      return {};
+    }
+    if (containsControlChars(trimmed))
+    {
+      errorOut = juce::String(name) + " contains invalid characters";
+      return {};
+    }
+    return trimmed;
+  }
+}
+
 void NinjamClientService::connect()
 {
   juce::String host, user, password;
   {
     const juce::ScopedLock scopedLock(lock);
-    host = state.host.trim();
-    user = state.user.trim();
+    host = state.host;
+    user = state.user;
     password = state.password;
   }
 
-  if (host.isEmpty() || user.isEmpty())
+  juce::String error;
+  host = validateCredential(host, "host", 253, false, error);
+  if (error.isEmpty()) user = validateCredential(user, "username", 64, false, error);
+  if (error.isEmpty()) password = validateCredential(password, "password", 128, true, error);
+
+  if (error.isNotEmpty())
   {
     const juce::ScopedLock scopedLock(lock);
     state.connected = false;
-    state.statusText = "Missing host or username";
-    appendLogLineUnlocked("Connect failed: host and username are required");
+    state.statusText = "Invalid credentials: " + error;
+    appendLogLineUnlocked("Connect failed: " + error);
     return;
   }
 
