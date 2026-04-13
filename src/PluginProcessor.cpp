@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "SecretStore.h"
 
 #include <cmath>
 
@@ -270,7 +271,10 @@ void NinjamNextAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
   state.setProperty("phaseOffsetMs", clientService.getPhaseOffsetMs(), nullptr);
   state.setProperty("host", snapshot.host, nullptr);
   state.setProperty("user", snapshot.user, nullptr);
-  state.setProperty("password", snapshot.password, nullptr);
+  // Password is stored in the OS keychain, never in project state.
+  ninjam::security::savePassword(
+    ninjam::security::makeAccountKey(snapshot.host, snapshot.user),
+    snapshot.password);
   state.setProperty("monitorMode", static_cast<int>(clientService.getMonitorMode()), nullptr);
   state.setProperty("metronomeEnabled", clientService.getMetronomeEnabled(), nullptr);
 
@@ -300,7 +304,20 @@ void NinjamNextAudioProcessor::setStateInformation(const void* data, int sizeInB
 
   const auto host = state.getProperty("host", {}).toString();
   const auto user = state.getProperty("user", {}).toString();
-  const auto password = state.getProperty("password", {}).toString();
+  const auto accountKey = ninjam::security::makeAccountKey(host, user);
+
+  // Migration: if an older state file still carries a plaintext password,
+  // move it into the keychain and leave the in-memory credentials populated.
+  auto password = state.getProperty("password", {}).toString();
+  if (password.isNotEmpty() && accountKey.isNotEmpty())
+  {
+    ninjam::security::savePassword(accountKey, password);
+  }
+  else
+  {
+    password = ninjam::security::loadPassword(accountKey);
+  }
+
   clientService.setCredentials(host, user, password);
 
   const auto modeVar = state.getProperty("monitorMode", juce::var());

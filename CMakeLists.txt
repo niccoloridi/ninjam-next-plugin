@@ -136,6 +136,8 @@ target_sources(NinjamNext
     src/PluginEditor.h
     src/PluginProcessor.cpp
     src/PluginProcessor.h
+    src/SecretStore.cpp
+    src/SecretStore.h
 )
 
 target_compile_definitions(NinjamNext
@@ -152,6 +154,9 @@ target_link_libraries(NinjamNext
     juce::juce_audio_utils
     juce::juce_dsp
     ninjam_core
+    $<$<PLATFORM_ID:Darwin>:-framework Security>
+    $<$<PLATFORM_ID:Darwin>:-framework CoreFoundation>
+    $<$<PLATFORM_ID:Windows>:advapi32>
   PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
