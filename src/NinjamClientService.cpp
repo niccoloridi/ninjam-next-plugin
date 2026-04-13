@@ -7,6 +7,8 @@ namespace
 {
 constexpr int kTimerHz = 20;
 constexpr int kMaxLogLines = 2000;
+constexpr int kMaxLogLineLen = 4096;
+constexpr int kMaxChatMessageLen = 4096;
 constexpr float kRemoteMeterDecay = 0.92f;
 constexpr float kGainMaxLinear = 3.1622777f; // +10 dB
 
@@ -178,9 +180,11 @@ void NinjamClientService::approveLicense()
 
 void NinjamClientService::sendCommand(const juce::String& text)
 {
-  const auto trimmed = text.trim();
+  auto trimmed = text.trim();
   if (trimmed.isEmpty())
     return;
+  if (trimmed.length() > kMaxChatMessageLen)
+    trimmed = trimmed.substring(0, kMaxChatMessageLen);
 
   const juce::ScopedLock scopedLock(lock);
   appendLogLineUnlocked("> " + trimmed);
@@ -991,7 +995,9 @@ void NinjamClientService::configureCorePaths()
 
 void NinjamClientService::appendLogLineUnlocked(const juce::String& line)
 {
-  state.logLines.add(line);
+  state.logLines.add(line.length() > kMaxLogLineLen
+                       ? line.substring(0, kMaxLogLineLen) + "...(truncated)"
+                       : line);
   while (state.logLines.size() > kMaxLogLines)
     state.logLines.remove(0);
 }
