@@ -429,7 +429,7 @@ ServerBrowserComponent::FetchThread::~FetchThread()
 
 void ServerBrowserComponent::FetchThread::run()
 {
-  juce::URL url("http://ninbot.com/app/servers.php");
+  juce::URL url("https://ninbot.com/app/servers.php");
   auto opts = juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
                   .withConnectionTimeoutMs(8000)
                   .withNumRedirectsToFollow(3);
@@ -572,6 +572,37 @@ void ServerBrowserComponent::fetchServers()
   fetchThread = std::make_unique<FetchThread>(juce::WeakReference<ServerBrowserComponent>(this));
 }
 
+namespace
+{
+  juce::String stripControlChars(const juce::String& s, int maxLen)
+  {
+    juce::String out;
+    out.preallocateBytes(static_cast<size_t>(juce::jmin(s.length(), maxLen)) * 4);
+    int count = 0;
+    for (auto c : s)
+    {
+      if (count >= maxLen) break;
+      if (c >= 0x20 && c != 0x7F) { out += juce::String::charToString(c); ++count; }
+    }
+    return out;
+  }
+
+  bool isValidHostname(const juce::String& host)
+  {
+    if (host.isEmpty() || host.length() > 253) return false;
+    if (host.startsWithChar('.') || host.startsWithChar('-')
+        || host.endsWithChar('.') || host.endsWithChar('-'))
+      return false;
+    for (auto c : host)
+    {
+      const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                      || (c >= '0' && c <= '9') || c == '.' || c == '-';
+      if (!ok) return false;
+    }
+    return true;
+  }
+}
+
 void ServerBrowserComponent::onFetchComplete(const juce::String& json)
 {
   fetching = false;
@@ -588,15 +619,21 @@ void ServerBrowserComponent::onFetchComplete(const juce::String& json)
         if (auto* s = item.getDynamicObject())
         {
           ServerEntry entry;
-          entry.name      = s->getProperty("name").toString();
-          entry.host      = s->getProperty("host").toString();
-          entry.port      = s->getProperty("port").toString();
+          entry.name      = stripControlChars(s->getProperty("name").toString(), 128);
+          entry.host      = s->getProperty("host").toString().trim();
+          entry.port      = s->getProperty("port").toString().trim();
           entry.bpm       = s->getProperty("bpm").toString().getIntValue();
           entry.bpi       = s->getProperty("bpi").toString().getIntValue();
           entry.userCount = s->getProperty("user_count").toString().getIntValue();
           entry.userLimit = s->getProperty("user_limit").toString().getIntValue();
-          if (entry.host.isNotEmpty() && entry.port.isNotEmpty())
-            newServers.add(entry);
+
+          if (!isValidHostname(entry.host))
+            continue;
+          const int portNum = entry.port.getIntValue();
+          if (portNum < 1 || portNum > 65535 || juce::String(portNum) != entry.port)
+            continue;
+
+          newServers.add(entry);
         }
       }
     }
